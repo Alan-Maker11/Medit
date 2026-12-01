@@ -25,9 +25,8 @@ const FEATURES = [
 ];
 
 const PRICING = [
-  { route: "Airport → Colonial Zone", price: "from $40", notes: "1–4 pax" },
-  { route: "Airport → Piantini / Naco", price: "from $35", notes: "1–4 pax" },
-  { route: "Airport → Bella Vista / Gazcue", price: "from $35", notes: "1–4 pax" },
+  { route: "Airport → Punta Cana", price: "from $250", notes: "1–4 pax" },
+  { route: "Airport → La Romana / Casa de Campo", price: "from $180", notes: "1–4 pax" },
   { route: "Additional passengers (5+)", price: "+$10 each", notes: "" },
   { route: "Power wheelchair surcharge", price: "+$0", notes: "Included" },
 ];
