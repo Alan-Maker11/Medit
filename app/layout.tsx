@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Playfair_Display, Nunito } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 import GoogleTagManager from "@/components/GoogleTagManager";
+import MetaPixel from "@/components/MetaPixel";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -114,6 +115,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <GoogleTagManager />
+        <MetaPixel />
         <ServiceWorkerRegister />
         {children}
       </body>
