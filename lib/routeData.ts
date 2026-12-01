@@ -33,7 +33,7 @@ export const ROUTE_DATA: { puj: RegionRoutes; sdq: RegionRoutes } = {
   },
   sdq: {
     transfer: [
-      { id: "sdq-aeropuerto", icon: "✈️", name: "SDQ Airport → City", desc: "Transfer from Las Américas", price: "$120 USD" },
+      { id: "sdq-aeropuerto", icon: "✈️", name: "SDQ Airport → City", desc: "Transfer from Las Américas", price: "From $100 USD" },
       { id: "sdq-centro", icon: "🏙️", name: "City Tour / Night Out", desc: "Hotel pickup, up to 3h", price: "From $60 USD" },
       { id: "sdq-colonial", icon: "🏛️", name: "Zona Colonial", desc: "UNESCO old town", price: "From $60 USD" },
       { id: "sdq-casa-campo", icon: "⛳", name: "La Romana / Casa de Campo", desc: "Golf & marina resorts", price: "$180 USD" },

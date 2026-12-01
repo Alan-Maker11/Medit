@@ -5,6 +5,7 @@ import PageHero from "@/components/public/PageHero";
 import TrustBar from "@/components/public/TrustBar";
 import PageFAQ, { type FAQItem } from "@/components/public/PageFAQ";
 import CtaBand from "@/components/public/CtaBand";
+import PriceTeaserModal from "@/components/public/PriceTeaserModal";
 
 const SLUG = "/santo-domingo-airport-transfer";
 
@@ -25,8 +26,9 @@ const FEATURES = [
 ];
 
 const PRICING = [
-  { route: "Airport → Punta Cana", price: "from $250", notes: "1–4 pax" },
+  { route: "Airport → Santo Domingo City", price: "from $100", notes: "1–4 pax" },
   { route: "Airport → La Romana / Casa de Campo", price: "from $180", notes: "1–4 pax" },
+  { route: "Airport → Punta Cana", price: "from $250", notes: "1–4 pax" },
   { route: "Additional passengers (5+)", price: "+$10 each", notes: "" },
   { route: "Power wheelchair surcharge", price: "+$0", notes: "Included" },
 ];
@@ -92,6 +94,13 @@ export default function SantoDomingoAirportTransferPage() {
   return (
     <>
       <JsonLd schema={[serviceSchema, faqSchema]} />
+
+      <PriceTeaserModal
+        title="SDQ Airport Transfer"
+        priceLine="From $100"
+        body="Wheelchair-accessible van transfer from Las Américas Airport (SDQ) to Santo Domingo, starting at $100 for up to 4 passengers. Message us on WhatsApp for your exact price."
+        ctaMessage="Hi, I'd like to book the SDQ Airport Transfer (from $100)."
+      />
 
       <PageHero
         eyebrow="Santo Domingo · SDQ Airport"
