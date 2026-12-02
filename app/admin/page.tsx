@@ -35,6 +35,95 @@ function accountBreakdown(trips: PaymentTrip[] | null) {
   return { byAccount, pending };
 }
 
+interface CashSource {
+  date: string | null;
+  clientName: string | null;
+  amount: number;
+}
+interface CashSpend {
+  id: string;
+  date: string | null;
+  description: string | null;
+  category: string | null;
+  vehicleId: string | null;
+  amount: number;
+}
+interface CashHandoffItem {
+  id: string;
+  date: string | null;
+  label: string;
+  notes: string | null;
+  amount: number;
+}
+
+/** Renders the "Cash came from" / "Cash was used for" two-block breakdown shared by the open
+ *  (current) cash cycle and by each collapsed, closed historical cycle. */
+function CashBreakdown({
+  sources,
+  spends,
+  handoffs,
+  vehicleNameById,
+  editable,
+}: {
+  sources: CashSource[];
+  spends: CashSpend[];
+  handoffs: CashHandoffItem[];
+  vehicleNameById: Map<string, string>;
+  editable: boolean;
+}) {
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      {sources.length > 0 && (
+        <div>
+          <p className="font-semibold text-emerald-700 dark:text-emerald-300">Cash came from</p>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {sources.map((s, i) => (
+              <li key={i} className="flex justify-between gap-2 text-zinc-600 dark:text-zinc-400">
+                <span className="truncate">
+                  {s.clientName ?? "Unnamed client"} {s.date && <span className="text-zinc-400">· {s.date}</span>}
+                </span>
+                <span className="shrink-0">{formatDOP(s.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(spends.length > 0 || handoffs.length > 0) && (
+        <div>
+          <p className="font-semibold text-red-600 dark:text-red-400">Cash was used for</p>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {spends.map((s) => (
+              <li key={s.id} className="flex items-center justify-between gap-2 text-zinc-600 dark:text-zinc-400">
+                <span className="truncate">
+                  {s.category ?? "Expense"}
+                  {s.vehicleId && <> — {vehicleNameById.get(s.vehicleId) ?? "Unknown vehicle"}</>}
+                  {s.description && <> ({s.description})</>} {s.date && <span className="text-zinc-400">· {s.date}</span>}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  {formatDOP(s.amount)}
+                  {editable && <CashEntryActions kind="expense" id={s.id} currentDate={s.date} />}
+                </span>
+              </li>
+            ))}
+            {handoffs.map((h) => (
+              <li key={h.id} className="flex items-center justify-between gap-2 text-zinc-600 dark:text-zinc-400">
+                <span className="truncate">
+                  {h.label}
+                  {h.notes && <> — {h.notes}</>} {h.date && <span className="text-zinc-400">· {h.date}</span>}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  {formatDOP(h.amount)}
+                  {editable && <CashEntryActions kind="handoff" id={h.id} currentDate={h.date} />}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function expenseBreakdown(expenses: { amount: number | null; withdrawal_account: string | null }[] | null) {
   const byAccount = new Map<string, number>(WITHDRAWAL_ACCOUNTS.map((a) => [a, 0]));
   for (const e of expenses ?? []) {
@@ -178,26 +267,71 @@ export default async function AdminDashboard() {
   // or collected) minus cash expenses logged against them (e.g. gas paid from that cash) minus
   // cash they've handed off to the admin (regardless of what it was later used for). Also keeps
   // an itemized trail — which client the cash came from, and what each expense was for.
-  interface CashSource {
+  interface CashEvent {
     date: string | null;
-    clientName: string | null;
-    amount: number;
+    kind: "source" | "spend" | "handoff";
+    amount: number; // signed: + for a source, − for a spend/handoff
+    source?: CashSource;
+    spend?: CashSpend;
+    handoff?: CashHandoffItem;
   }
-  interface CashSpend {
-    id: string;
-    date: string | null;
-    description: string | null;
-    category: string | null;
-    vehicleId: string | null;
-    amount: number;
+  interface CashCycle {
+    events: CashEvent[];
+    collected: number;
+    spent: number;
+    handedOff: number;
+    startDate: string | null;
+    endDate: string | null;
+    closed: boolean;
   }
-  interface CashHandoffItem {
-    id: string;
-    date: string | null;
-    label: string;
-    notes: string | null;
-    amount: number;
+
+  // Splits a driver's cash history into cycles that open at a starting balance and close the
+  // moment it returns to RD$0 (delivered/spent in full) — so once cash is actually handed over
+  // or used (gas, salary, bank deposit), that cycle is done and collapses into a single weekly
+  // summary instead of growing one endless list forever. Only the still-open (not yet back to
+  // RD$0) cycle needs to stay expanded as the "what's outstanding right now" quick reference.
+  function splitIntoCycles(startingBalance: number, sources: CashSource[], spends: CashSpend[], handoffs: CashHandoffItem[]): CashCycle[] {
+    const events: CashEvent[] = [
+      ...sources.map((s) => ({ date: s.date, kind: "source" as const, amount: s.amount, source: s })),
+      ...spends.map((s) => ({ date: s.date, kind: "spend" as const, amount: -s.amount, spend: s })),
+      ...handoffs.map((h) => ({ date: h.date, kind: "handoff" as const, amount: -h.amount, handoff: h })),
+    ];
+    events.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+
+    const emptyCycle = (): CashCycle => ({
+      events: [],
+      collected: 0,
+      spent: 0,
+      handedOff: 0,
+      startDate: null,
+      endDate: null,
+      closed: false,
+    });
+
+    const cycles: CashCycle[] = [];
+    let current = emptyCycle();
+    let balance = startingBalance;
+
+    for (const e of events) {
+      current.events.push(e);
+      current.startDate = current.startDate ?? e.date;
+      current.endDate = e.date;
+      if (e.kind === "source") current.collected += e.amount;
+      if (e.kind === "spend") current.spent += -e.amount;
+      if (e.kind === "handoff") current.handedOff += -e.amount;
+      balance += e.amount;
+
+      if (Math.round(balance) === 0) {
+        current.closed = true;
+        cycles.push(current);
+        current = emptyCycle();
+        balance = 0;
+      }
+    }
+    cycles.push(current); // trailing open cycle, possibly empty
+    return cycles;
   }
+
   const USED_FOR_LABELS: Record<string, string> = {
     gas: "Gas",
     toll: "Toll",
@@ -376,6 +510,9 @@ export default async function AdminDashboard() {
               .map(([driverId, c]) => {
                 const resetBalance = cashResetBalanceByDriver.get(driverId) ?? 0;
                 const balance = resetBalance + c.collected - c.spent - c.handedOff;
+                const cycles = splitIntoCycles(resetBalance, c.sources, c.spends, c.handoffs);
+                const openCycle = cycles[cycles.length - 1];
+                const closedCycles = cycles.slice(0, -1).reverse(); // most recent closed cycle first
                 return (
                   <div key={driverId} className="rounded-xl bg-white p-3 dark:bg-zinc-900">
                     <p className="text-xs text-zinc-500">{driverNameById.get(driverId) ?? "Unknown"}</p>
@@ -401,59 +538,44 @@ export default async function AdminDashboard() {
                       />
                     </div>
 
-                    {(c.sources.length > 0 || c.spends.length > 0 || c.handoffs.length > 0) && (
+                    {openCycle.events.length > 0 && (
+                      <details className="mt-2 text-xs" open>
+                        <summary className="cursor-pointer text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
+                          See clients & expenses {openCycle.startDate && <>({openCycle.startDate} → now)</>}
+                        </summary>
+                        <CashBreakdown
+                          sources={openCycle.events.filter((e) => e.kind === "source").map((e) => e.source!)}
+                          spends={openCycle.events.filter((e) => e.kind === "spend").map((e) => e.spend!)}
+                          handoffs={openCycle.events.filter((e) => e.kind === "handoff").map((e) => e.handoff!)}
+                          vehicleNameById={vehicleNameById}
+                          editable
+                        />
+                      </details>
+                    )}
+
+                    {closedCycles.length > 0 && (
                       <details className="mt-2 text-xs">
                         <summary className="cursor-pointer text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">
-                          See clients & expenses
+                          📅 Closed weeks ({closedCycles.length}) — delivered/used in full, net RD$0
                         </summary>
                         <div className="mt-2 flex flex-col gap-2">
-                          {c.sources.length > 0 && (
-                            <div>
-                              <p className="font-semibold text-emerald-700 dark:text-emerald-300">Cash came from</p>
-                              <ul className="mt-1 flex flex-col gap-0.5">
-                                {c.sources.map((s, i) => (
-                                  <li key={i} className="flex justify-between gap-2 text-zinc-600 dark:text-zinc-400">
-                                    <span className="truncate">
-                                      {s.clientName ?? "Unnamed client"} {s.date && <span className="text-zinc-400">· {s.date}</span>}
-                                    </span>
-                                    <span className="shrink-0">{formatDOP(s.amount)}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          {(c.spends.length > 0 || c.handoffs.length > 0) && (
-                            <div>
-                              <p className="font-semibold text-red-600 dark:text-red-400">Cash was used for</p>
-                              <ul className="mt-1 flex flex-col gap-0.5">
-                                {c.spends.map((s) => (
-                                  <li key={s.id} className="flex items-center justify-between gap-2 text-zinc-600 dark:text-zinc-400">
-                                    <span className="truncate">
-                                      {s.category ?? "Expense"}
-                                      {s.vehicleId && <> — {vehicleNameById.get(s.vehicleId) ?? "Unknown vehicle"}</>}
-                                      {s.description && <> ({s.description})</>} {s.date && <span className="text-zinc-400">· {s.date}</span>}
-                                    </span>
-                                    <span className="flex shrink-0 items-center gap-2">
-                                      {formatDOP(s.amount)}
-                                      <CashEntryActions kind="expense" id={s.id} currentDate={s.date} />
-                                    </span>
-                                  </li>
-                                ))}
-                                {c.handoffs.map((h) => (
-                                  <li key={h.id} className="flex items-center justify-between gap-2 text-zinc-600 dark:text-zinc-400">
-                                    <span className="truncate">
-                                      {h.label}
-                                      {h.notes && <> — {h.notes}</>} {h.date && <span className="text-zinc-400">· {h.date}</span>}
-                                    </span>
-                                    <span className="flex shrink-0 items-center gap-2">
-                                      {formatDOP(h.amount)}
-                                      <CashEntryActions kind="handoff" id={h.id} currentDate={h.date} />
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
+                          {closedCycles.map((cycle, i) => (
+                            <details key={i} className="rounded-lg bg-zinc-50 p-2 dark:bg-zinc-800">
+                              <summary className="flex cursor-pointer items-center justify-between gap-2 text-zinc-600 dark:text-zinc-400">
+                                <span>
+                                  {cycle.startDate} → {cycle.endDate}
+                                </span>
+                                <span className="shrink-0 font-semibold">{formatDOP(cycle.collected)} collected</span>
+                              </summary>
+                              <CashBreakdown
+                                sources={cycle.events.filter((e) => e.kind === "source").map((e) => e.source!)}
+                                spends={cycle.events.filter((e) => e.kind === "spend").map((e) => e.spend!)}
+                                handoffs={cycle.events.filter((e) => e.kind === "handoff").map((e) => e.handoff!)}
+                                vehicleNameById={vehicleNameById}
+                                editable={false}
+                              />
+                            </details>
+                          ))}
                         </div>
                       </details>
                     )}
