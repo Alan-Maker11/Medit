@@ -61,9 +61,23 @@ export default function EditTripForm({
   const [stairsElevator, setStairsElevator] = useState(Boolean(trip.needs_stair_climber));
   const [stairFloor, setStairFloor] = useState(Number(trip.stair_climber_floor) || 0);
 
-  // Subir/Bajar fee helper state
-  const [transportFee, setTransportFee] = useState("0");
-  const [subBajarRoundTrip, setSubBajarRoundTrip] = useState(Boolean(trip.return_time));
+  // Subir/Bajar fee helper state. The per-way transport fee isn't stored as its own column —
+  // only the final total_fare is saved — so on edit we back-compute what it must have been from
+  // the saved total and the other known fee components, instead of defaulting to "0" (which used
+  // to silently blow away the saved total_fare the moment this form mounted; see calcTouched below).
+  const initialSubBajarRoundTrip = Boolean(trip.return_time);
+  const initialMultiplier = initialSubBajarRoundTrip ? 2 : 1;
+  const initialStairFee = trip.needs_stair_climber ? getStairClimberPrice(Number(trip.stair_climber_floor) || 0) : 0;
+  const initialWheelchairFee = trip.needs_wheelchair ? 350 : 0;
+  const initialBackComputedFee = Math.max(
+    0,
+    Math.round(((Number(trip.total_fare) || 0) - initialWheelchairFee - initialStairFee * initialMultiplier) / initialMultiplier)
+  );
+  const [transportFee, setTransportFee] = useState(String(initialBackComputedFee));
+  const [subBajarRoundTrip, setSubBajarRoundTrip] = useState(initialSubBajarRoundTrip);
+  // Only auto-recompute total_fare once the admin actually touches one of the fee controls below —
+  // never on mount — so opening an existing trip to edit never silently overwrites its saved price.
+  const [calcTouched, setCalcTouched] = useState(false);
 
   const selectedService = services.find((s) => s.id === form.service_id);
   const isSubirBajar = selectedService?.name === "Subir/Bajar";
@@ -85,10 +99,10 @@ export default function EditTripForm({
   // directly from the live toggles on every change, instead of relying on each individual
   // control's onChange handler to recompute it (which could go stale and mismatch the toggles).
   useEffect(() => {
-    if (!isSubirBajar) return;
+    if (!isSubirBajar || !calcTouched) return;
     setForm((prev) => ({ ...prev, total_fare: String(subBajarTotal) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSubirBajar, subBajarTotal]);
+  }, [isSubirBajar, subBajarTotal, calcTouched]);
 
   function update<K extends keyof typeof form>(key: K, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -291,7 +305,10 @@ export default function EditTripForm({
               <input
                 type="checkbox"
                 checked={subBajarRoundTrip}
-                onChange={(e) => setSubBajarRoundTrip(e.target.checked)}
+                onChange={(e) => {
+                  setCalcTouched(true);
+                  setSubBajarRoundTrip(e.target.checked);
+                }}
               />
               Round-trip (×2 — client goes down and comes back up)
             </label>
@@ -312,7 +329,10 @@ export default function EditTripForm({
                 type="number"
                 min={0}
                 value={transportFee}
-                onChange={(e) => setTransportFee(e.target.value)}
+                onChange={(e) => {
+                  setCalcTouched(true);
+                  setTransportFee(e.target.value);
+                }}
                 className="input w-32"
               />
               {subBajarRoundTrip && Number(transportFee) > 0 && (
@@ -323,7 +343,10 @@ export default function EditTripForm({
               <input
                 type="checkbox"
                 checked={wheelchair}
-                onChange={(e) => setWheelchair(e.target.checked)}
+                onChange={(e) => {
+                  setCalcTouched(true);
+                  setWheelchair(e.target.checked);
+                }}
               />
               Wheelchair (+{formatDOP(350)} — one-time rental)
             </label>
@@ -332,6 +355,7 @@ export default function EditTripForm({
                 type="checkbox"
                 checked={stairsElevator}
                 onChange={(e) => {
+                  setCalcTouched(true);
                   const checked = e.target.checked;
                   setStairsElevator(checked);
                   setStairFloor(checked ? (stairFloor || 2) : 0);
@@ -346,7 +370,10 @@ export default function EditTripForm({
                   <button
                     key={p.floor}
                     type="button"
-                    onClick={() => setStairFloor(p.floor)}
+                    onClick={() => {
+                      setCalcTouched(true);
+                      setStairFloor(p.floor);
+                    }}
                     className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
                       stairFloor === p.floor
                         ? "border-orange-500 bg-orange-500 text-white"
