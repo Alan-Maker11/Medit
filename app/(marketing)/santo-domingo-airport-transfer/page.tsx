@@ -6,6 +6,7 @@ import TrustBar from "@/components/public/TrustBar";
 import PageFAQ, { type FAQItem } from "@/components/public/PageFAQ";
 import CtaBand from "@/components/public/CtaBand";
 import PriceTeaserModal from "@/components/public/PriceTeaserModal";
+import { waLink } from "@/lib/whatsapp";
 
 const SLUG = "/santo-domingo-airport-transfer";
 
@@ -178,6 +179,16 @@ export default function SantoDomingoAirportTransferPage() {
               </tbody>
             </table>
           </div>
+
+          <a
+            href={waLink("Hi, I'd like to book a wheelchair-accessible airport transfer from SDQ — can you confirm the price?")}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-full px-8 py-4 text-base font-bold text-white no-underline shadow-lg transition-transform duration-150 hover:scale-[1.02] sm:w-auto"
+            style={{ backgroundColor: "#25D366" }}
+          >
+            💬 Get your exact price on WhatsApp
+          </a>
 
           <h2 className="font-display mt-12 text-2xl font-bold text-medit-fg dark:text-white">Service area</h2>
           <p className="font-body mt-3 text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
