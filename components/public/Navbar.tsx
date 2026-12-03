@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
+import { waLink } from "@/lib/whatsapp";
 
 const SERVICE_LINKS = [
   { href: "/punta-cana-airport-transfer", label: "Punta Cana Airport Transfer" },
@@ -23,11 +23,9 @@ const GUIDE_LINKS = [
 export default function Navbar({ hasLogo }: { hasLogo: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const pathname = usePathname();
-  const isHome = pathname === "/";
-  // On the homepage these are in-page anchors; from any other page they first
-  // navigate home, then the browser scrolls to the matching id on load.
-  const bookHref = isHome ? "#reservar" : "/#reservar";
+  // "Book Now" goes straight to WhatsApp — ad traffic should reach a human
+  // immediately instead of landing on the in-page booking wizard first.
+  const bookHref = waLink("Hi, I'd like to book an accessible transfer or tour with Medit RD.");
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -110,6 +108,8 @@ export default function Navbar({ hasLogo }: { hasLogo: boolean }) {
           </a>
           <a
             href={bookHref}
+            target="_blank"
+            rel="noopener noreferrer"
             className="rounded-full bg-medit-teal px-5 py-2 text-sm font-bold text-medit-navy transition-transform duration-150 hover:scale-105 hover:bg-medit-teal-2"
           >
             Book Now
@@ -196,6 +196,8 @@ export default function Navbar({ hasLogo }: { hasLogo: boolean }) {
           </a>
           <a
             href={bookHref}
+            target="_blank"
+            rel="noopener noreferrer"
             onClick={() => setMenuOpen(false)}
             className="mt-2 rounded-full bg-medit-teal px-5 py-2 text-center text-sm font-bold text-medit-navy"
           >

@@ -1,6 +1,19 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
 const CITIES = ["Santo Domingo", "Punta Cana", "Bávaro"];
 
 export default function Hero() {
+  // Default to the English landing page for SSR/first paint, then switch to the
+  // Spanish one client-side if the visitor's browser is set to Spanish.
+  const [bookHref, setBookHref] = useState("/en/book");
+
+  useEffect(() => {
+    const lang = navigator.language || navigator.languages?.[0] || "en";
+    setBookHref(lang.toLowerCase().startsWith("es") ? "/es/reservar" : "/en/book");
+  }, []);
+
   return (
     <section id="top" className="medit-hero-gradient relative overflow-hidden px-4 py-20 sm:py-28">
       <div className="pointer-events-none absolute inset-0 opacity-20 [background:radial-gradient(circle_at_20%_20%,theme(colors.medit-teal)_0%,transparent_45%)]" />
@@ -31,7 +44,7 @@ export default function Hero() {
 
         <div className="mt-10 flex flex-col gap-4 sm:flex-row">
           <a
-            href="#reservar"
+            href={bookHref}
             className="rounded-full bg-medit-teal px-8 py-4 text-base font-bold text-medit-navy shadow-lg shadow-medit-teal/20 transition-transform duration-150 hover:scale-105 hover:bg-medit-teal-2"
           >
             Book my trip
